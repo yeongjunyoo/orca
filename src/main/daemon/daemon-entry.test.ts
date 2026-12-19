@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseArgs } from './daemon-entry'
+import { isRecoverableNativePtyError, parseArgs } from './daemon-entry'
 
 describe('daemon-entry parseArgs', () => {
   it('parses --socket and --token flags', () => {
@@ -109,5 +109,22 @@ describe('daemon-entry parseArgs', () => {
     expect(parseArgs(['--socket', '/tmp/t.sock', '--token', '/tmp/t.token'])).not.toHaveProperty(
       'loginSessionWatch'
     )
+  })
+})
+
+describe('isRecoverableNativePtyError', () => {
+  it.each(['pty closed', 'Pty failed', 'read EIO', 'write EPIPE', 'write EBADF', 'read ENXIO'])(
+    'suppresses native PTY failure: %s',
+    (message) => {
+      expect(isRecoverableNativePtyError(new Error(message))).toBe(true)
+    }
+  )
+
+  it('suppresses transient native PTY write backpressure', () => {
+    expect(isRecoverableNativePtyError(new Error('write EAGAIN'))).toBe(true)
+  })
+
+  it('does not suppress unrelated EAGAIN failures', () => {
+    expect(isRecoverableNativePtyError(new Error('spawn EAGAIN'))).toBe(false)
   })
 })

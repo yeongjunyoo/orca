@@ -77,6 +77,20 @@ export function parseArgs(argv: string[]): ParsedDaemonArgs {
   }
 }
 
+export function isRecoverableNativePtyError(err: Error): boolean {
+  const msg = err.message ?? ''
+  return (
+    err.name === 'Error' &&
+    (msg.includes('pty') ||
+      msg.includes('Pty') ||
+      msg.includes('EIO') ||
+      msg.includes('EPIPE') ||
+      msg.includes('EBADF') ||
+      msg.includes('ENXIO') ||
+      msg.includes('write EAGAIN'))
+  )
+}
+
 async function main(): Promise<void> {
   // Why: the parent captures daemon startup stderr then destroys its end of the
   // pipe once the daemon is ready. A later write here (e.g. the uncaughtException
@@ -116,15 +130,7 @@ async function main(): Promise<void> {
   // crash the daemon — masking those would hide real issues.
   process.on('uncaughtException', (err) => {
     const msg = err?.message ?? ''
-    const isNativeError =
-      err?.name === 'Error' &&
-      (msg.includes('pty') ||
-        msg.includes('Pty') ||
-        msg.includes('EIO') ||
-        msg.includes('EPIPE') ||
-        msg.includes('EBADF') ||
-        msg.includes('ENXIO'))
-    if (isNativeError) {
+    if (isRecoverableNativePtyError(err)) {
       daemonLog.log('uncaught-exception-suppressed', { name: err?.name, message: msg })
       console.error('[daemon] Native PTY exception (suppressed):', err)
       return
